@@ -129,7 +129,6 @@ GAVE.sange.forEach((s, i) => {
     <div class="body">
       <p class="hint"></p>
       <div class="player"></div>
-      <p class="tip">▶ Tryk afspil – hvem synger?</p>
       <p class="songtitle"></p>
     </div>`;
   card.querySelector(".hint").textContent = s.hint || "";
@@ -158,7 +157,7 @@ function loadPlayer(c){
   if (c.isFinal || c.loaded) return;
   c.loaded = true;
   const box = c.el.querySelector(".player");
-  if (c.song.fil){ buildAudio(box, c.song); return; }
+  if (c.song.fil){ c.player = buildAudio(box, c.song); return; }
   const id = trackId(c.song.spotify);
   if (!id){
     box.className = "placeholder";
@@ -208,19 +207,29 @@ function buildAudio(box, s){
     box.textContent = `Kunne ikke finde lydfilen "${s.fil}" – ligger den i samme mappe som index.html?`;
   });
 
-  btn.addEventListener("click", () => {
-    if (a.paused){
-      if (current && current !== a) current.pause();
-      const end = endAt();
-      if (a.currentTime < start || (end && a.currentTime >= end)) a.currentTime = start;
-      a.play(); current = a;
-    } else a.pause();
-  });
+  function play(){
+    if (current && current !== a) current.pause();
+    const end = endAt();
+    if (a.currentTime < start || (end && a.currentTime >= end)) a.currentTime = start;
+    current = a;
+    return a.play();
+  }
+  btn.addEventListener("click", () => { if (a.paused) play(); else a.pause(); });
   bar.addEventListener("click", e => {
     const r = bar.getBoundingClientRect();
     const end = endAt(); if (!end) return;
     a.currentTime = start + (e.clientX - r.left) / r.width * (end - start);
   });
+  return { play };
+}
+
+/* Start sangen så snart man begynder at skrabe (kaldes fra berøringer,
+   så browseren tillader lyd – også på iPhone) */
+function autoStart(c){
+  if (c.isFinal || !c.player || c.autoStarted) return;
+  c.autoStarted = true;
+  const p = c.player.play();
+  if (p && p.catch) p.catch(() => { c.autoStarted = false; });  // prøv igen ved næste berøring
 }
 
 /* ---------- skrabelag ---------- */
@@ -300,13 +309,15 @@ function makeScratch(c, idx){
     }
     drawing = true; last = null;
     cv.setPointerCapture(e.pointerId);
+    autoStart(c);
     scratchTo(pos(e));
   });
+  cv.addEventListener("touchend", () => { if (c.el.classList.contains("active") || c.done) autoStart(c); }, { passive: true });
   cv.addEventListener("pointermove", e => {
     if (!drawing || c.done) return;
     scratchTo(pos(e)); check(false);
   });
-  const stop = () => { if (drawing){ drawing = false; last = null; if (!c.done) check(true); } };
+  const stop = () => { if (drawing){ drawing = false; last = null; autoStart(c); if (!c.done) check(true); } };
   cv.addEventListener("pointerup", stop);
   cv.addEventListener("pointercancel", stop);
 
