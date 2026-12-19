@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Til dig ♪</title>
+<style>
+  :root{
+    --bg:#0f0d1a; --card:#1b1830; --line:#2e2949; --ink:#f4efe6;
+    --muted:#a49fb8; --gold:#e8b04b; --accent:#ff5a7a;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%}
+  body{
+    background:radial-gradient(1100px 600px at 50% -10%,#2a1f4a 0%,var(--bg) 60%) fixed, var(--bg);
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  main{max-width:520px;margin:0 auto;padding:36px 18px 90px}
+  header{text-align:center;margin-bottom:26px}
+  .eyebrow{letter-spacing:.28em;text-transform:uppercase;font-size:11px;color:var(--gold)}
+  h1{font-family:Georgia,"Times New Roman",serif;font-weight:normal;font-size:34px;line-height:1.1;margin:10px 0 10px}
+  .intro{color:var(--muted);font-size:15px;line-height:1.55;margin:0 auto;max-width:400px}
+  .progress{display:flex;gap:6px;justify-content:center;margin-top:20px}
+  .progress span{width:30px;height:4px;border-radius:2px;background:#3a3456;transition:background .5s}
+  .progress span.done{background:var(--gold)}
+
+  .card{position:relative;background:var(--card);border:1px solid var(--line);border-radius:14px;margin:14px 0;overflow:hidden;transition:opacity .5s,transform .5s}
+  .card.locked{opacity:.4}
+  .card.shake{animation:shake .4s}
+  @keyframes shake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+  .stub{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);border-bottom:1px dashed #3a3456}
+  .stub .num{color:var(--gold)}
+  .body{position:relative;padding:14px 16px 14px;min-height:150px}
+  .hint{font-size:15px;margin:0 0 10px;line-height:1.4}
+  .player{height:80px;border-radius:12px;overflow:hidden;background:#000}
+  .player iframe{display:block;width:100%;height:80px;border:0;filter:blur(7px) saturate(1.3);transform:scale(1.06);transition:filter 1.6s ease,transform 1.6s ease}
+  .unmasked .player iframe{filter:none;transform:none}
+  .placeholder{height:80px;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 14px;color:var(--muted);font-size:13px;border:1px dashed #4a4466;border-radius:12px}
+  .tip{font-size:12px;color:var(--muted);margin:8px 0 0}
+  .unmasked .tip{display:none}
+  .songtitle{display:none;font-size:13px;color:var(--gold);margin:8px 0 0}
+  .unmasked .songtitle:not(:empty){display:block}
+
+  .aplayer{height:80px;display:flex;align-items:center;gap:14px;padding:0 16px;border-radius:12px;background:linear-gradient(135deg,#2a2346,#221d3a);border:1px solid #3a3456}
+  .pp{flex:none;width:48px;height:48px;border-radius:50%;border:0;background:var(--gold);color:#1b1830;display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .pp svg{width:20px;height:20px;fill:currentColor}
+  .pp:active{transform:scale(.94)}
+  .bar{flex:1;height:6px;border-radius:3px;background:#3a3456;position:relative;cursor:pointer}
+  .bar .fill{position:absolute;inset:0 auto 0 0;width:0;border-radius:3px;background:var(--gold)}
+  .time{flex:none;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;min-width:34px;text-align:right}
+  .aplayer.err{justify-content:center;color:var(--muted);font-size:13px;text-align:center}
+
+  canvas.scratch{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y;cursor:grab}
+  .card.active canvas.scratch{touch-action:none}
+  .card.revealed canvas.scratch{opacity:0;pointer-events:none;transition:opacity .6s}
+
+  .final .body{min-height:230px;text-align:center;padding:26px 18px;display:flex;flex-direction:column;justify-content:center}
+  .final .lead{font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:var(--muted);margin:0}
+  .final .artist{font-family:Georgia,"Times New Roman",serif;font-size:42px;line-height:1.05;margin:10px 0 12px;color:var(--gold)}
+  .final .venue{font-size:16px;margin:0 0 14px}
+  .final .msg{font-size:15px;color:var(--muted);line-height:1.5;margin:0}
+  .final.revealed{border-color:var(--gold);box-shadow:0 0 40px rgba(232,176,75,.25)}
+
+  #confetti{position:fixed;inset:0;pointer-events:none;z-index:10}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">En gave til</div>
+    <h1 id="title"></h1>
+    <p class="intro" id="intro"></p>
+    <div class="progress" id="progress"></div>
+  </header>
+  <section id="cards"></section>
+</main>
+<canvas id="confetti"></canvas>
+
+<script>
+/* ============================================================
+   RET KUN HER
+   - fil:    navnet på lydfilen (mp3/m4a), lagt i samme mappe som
+             denne fil, fx "sang1.mp3"
+   - start:  sekund i sangen hvor afspilningen starter (0 = fra start)
+   - slut:   sekund hvor den stopper (null = spil til slut)
+   - titel:  sangens titel – vises først når finalen er skrabet
+   - hint:   lille tekst over sangen (må gerne være tom "")
+   - spotify: alternativ til fil – et Spotify-link (vises sløret)
+   ============================================================ */
+const GAVE = {
+  til:   "Maja ♥",
+  intro: "Skrab kortene ét ad gangen og lyt til sangene. Kan du gætte, hvad vi skal?",
+
+  sange: [
+    { fil: "sang1.mp3", start: 0, slut: null, titel: "Cherish",       hint: "Lyt godt efter stemmen" },
+    { fil: "sang2.mp3", start: 0, slut: null, titel: "Ladies' Night", hint: "Den her kender du helt sikkert" },
+    { fil: "sang3.mp3", start: 0, slut: null, titel: "Jungle Boogie", hint: "Nu burde det ringe en klokke" },
+    { fil: "sang4.mp3", start: 0, slut: null, titel: "Celebration",   hint: "Sidste chance for at gætte" },
+  ],
+
+  kunstner: "Kool & The Gang",
+  koncert:  "Onsdag 10. marts 2027 · kl. 20.00",
+  besked:   "Vi skal til koncert sammen! ♥ Glædelig jul.",
+};
+/* ============================================================ */
+
+const $ = s => document.querySelector(s);
+$("#title").textContent = GAVE.til;
+$("#intro").textContent = GAVE.intro;
+
+function trackId(url){
+  const m = String(url || "").match(/track[\/:]([A-Za-z0-9]{22})/);
+  return m ? m[1] : null;
+}
+
+const cardsEl = $("#cards");
+const progressEl = $("#progress");
+const total = GAVE.sange.length;
+const cards = [];
+
+GAVE.sange.forEach((s, i) => {
+  progressEl.appendChild(document.createElement("span"));
+  const card = document.createElement("article");
+  card.className = "card locked";
+  card.innerHTML = `
+    <div class="stub"><span class="num">Sang ${i+1} / ${total}</span><span>♪</span></div>
+    <div class="body">
+      <p class="hint"></p>
+      <div class="player"></div>
+      <p class="tip">▶ Tryk afspil – hvem synger?</p>
+      <p class="songtitle"></p>
+    </div>`;
+  card.querySelector(".hint").textContent = s.hint || "";
+  card.querySelector(".songtitle").textContent = s.titel ? "♪ " + s.titel : "";
+  cardsEl.appendChild(card);
+  cards.push({ el: card, song: s, isFinal: false });
+});
+
+const fin = document.createElement("article");
+fin.className = "card final locked";
+fin.innerHTML = `
+  <div class="stub"><span class="num">Finale</span><span>★</span></div>
+  <div class="body">
+    <p class="lead">Det er …</p>
+    <div class="artist"></div>
+    <p class="venue"></p>
+    <p class="msg"></p>
+  </div>`;
+fin.querySelector(".artist").textContent = GAVE.kunstner;
+fin.querySelector(".venue").textContent = GAVE.koncert;
+fin.querySelector(".msg").textContent = GAVE.besked;
+cardsEl.appendChild(fin);
+cards.push({ el: fin, isFinal: true });
+
+function loadPlayer(c){
+  if (c.isFinal || c.loaded) return;
+  c.loaded = true;
+  const box = c.el.querySelector(".player");
+  if (c.song.fil){ buildAudio(box, c.song); return; }
+  const id = trackId(c.song.spotify);
+  if (!id){
+    box.className = "placeholder";
+    box.textContent = "Indsæt en lydfil eller et Spotify-link til denne sang øverst i filen";
+    return;
+  }
+  const f = document.createElement("iframe");
+  f.src = `https://open.spotify.com/embed/track/${id}?utm_source=generator&theme=0`;
+  f.allow = "autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture";
+  f.loading = "lazy";
+  f.title = "Sang " + (cards.indexOf(c) + 1);
+  box.appendChild(f);
+}
+
+/* ---------- egen lydafspiller ---------- */
+const ICON_PLAY  = '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg>';
+const ICON_PAUSE = '<svg viewBox="0 0 24 24"><path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z"/></svg>';
+let current = null;
+const fmt = t => { t = Math.max(0, Math.floor(t)); return Math.floor(t/60) + ":" + String(t%60).padStart(2, "0"); };
+
+function buildAudio(box, s){
+  box.className = "aplayer";
+  box.innerHTML = `<button class="pp" aria-label="Afspil">${ICON_PLAY}</button>
+                   <div class="bar"><div class="fill"></div></div>
+                   <span class="time">0:00</span>`;
+  const btn = box.querySelector(".pp"), bar = box.querySelector(".bar"),
+        fill = box.querySelector(".fill"), time = box.querySelector(".time");
+  const a = new Audio();
+  a.preload = "metadata";
+  a.src = s.fil;
+  const start = Number(s.start) || 0;
+  const endAt = () => (s.slut != null && s.slut !== "") ? Number(s.slut) : (a.duration || 0);
+
+  a.addEventListener("loadedmetadata", () => { if (a.currentTime < start) a.currentTime = start; });
+  a.addEventListener("play",  () => { btn.innerHTML = ICON_PAUSE; btn.setAttribute("aria-label", "Pause"); });
+  a.addEventListener("pause", () => { btn.innerHTML = ICON_PLAY;  btn.setAttribute("aria-label", "Afspil"); });
+  a.addEventListener("ended", () => { a.currentTime = start; });
+  a.addEventListener("timeupdate", () => {
+    const end = endAt();
+    if (end && a.currentTime >= end){ a.pause(); a.currentTime = start; }
+    const len = Math.max(end - start, 0.001);
+    fill.style.width = Math.min(100, Math.max(0, (a.currentTime - start) / len * 100)) + "%";
+    time.textContent = fmt(a.currentTime - start);
+  });
+  a.addEventListener("error", () => {
+    box.className = "aplayer err";
+    box.textContent = `Kunne ikke finde lydfilen "${s.fil}" – ligger den i samme mappe som index.html?`;
+  });
+
+  btn.addEventListener("click", () => {
+    if (a.paused){
+      if (current && current !== a) current.pause();
+      const end = endAt();
+      if (a.currentTime < start || (end && a.currentTime >= end)) a.currentTime = start;
+      a.play(); current = a;
+    } else a.pause();
+  });
+  bar.addEventListener("click", e => {
+    const r = bar.getBoundingClientRect();
+    const end = endAt(); if (!end) return;
+    a.currentTime = start + (e.clientX - r.left) / r.width * (end - start);
+  });
+}
+
+/* ---------- skrabelag ---------- */
+function makeScratch(c, idx){
+  const body = c.el.querySelector(".body");
+  const cv = document.createElement("canvas");
+  cv.className = "scratch";
+  body.appendChild(cv);
+  const ctx = cv.getContext("2d");
+  let w = 0, h = 0, dpr = 1, drawing = false, last = null, lastCheck = 0;
+
+  function labels(){
+    if (c.el.classList.contains("locked"))
+      return ["🔒 Låst", idx === 0 ? "" : `Skrab ${cards[idx-1].isFinal ? "finalen" : "sang " + idx} først`];
+    return c.isFinal ? ["Skrab her ✦", "Hvem er det?"] : ["Skrab her ✦", `Sang ${idx+1}`];
+  }
+
+  function paint(){
+    if (c.done) return;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const r = body.getBoundingClientRect();
+    w = r.width; h = r.height;
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.globalCompositeOperation = "source-over";
+    const g = ctx.createLinearGradient(0, 0, w, h);
+    g.addColorStop(0, "#d6d2df"); g.addColorStop(.45, "#a29db2");
+    g.addColorStop(.55, "#b9b4c7"); g.addColorStop(1, "#e0dce8");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    for (let k = 0; k < (w * h) / 55; k++){
+      ctx.fillStyle = `rgba(255,255,255,${Math.random() * .4})`;
+      ctx.fillRect(Math.random() * w, Math.random() * h, 1.3, 1.3);
+    }
+    const [a, b] = labels();
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = "#3b3550";
+    ctx.font = "600 19px -apple-system, Segoe UI, Roboto, sans-serif";
+    ctx.fillText(a, w/2, h/2 - (b ? 10 : 0));
+    if (b){
+      ctx.fillStyle = "#5d5773";
+      ctx.font = "13px -apple-system, Segoe UI, Roboto, sans-serif";
+      ctx.fillText(b, w/2, h/2 + 16);
+    }
+  }
+
+  function pos(e){
+    const r = cv.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+  function scratchTo(p){
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.lineWidth = 42; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(last ? last.x : p.x, last ? last.y : p.y);
+    ctx.lineTo(p.x + .01, p.y + .01);
+    ctx.stroke();
+    last = p;
+  }
+  function cleared(){
+    const d = ctx.getImageData(0, 0, cv.width, cv.height).data;
+    let clear = 0, n = 0;
+    for (let i = 3; i < d.length; i += 4 * 24){ n++; if (d[i] < 128) clear++; }
+    return clear / n;
+  }
+  function check(force){
+    const now = performance.now();
+    if (!force && now - lastCheck < 120) return;
+    lastCheck = now;
+    if (cleared() > 0.5) reveal(idx);
+  }
+
+  cv.addEventListener("pointerdown", e => {
+    if (c.done) return;
+    if (!c.el.classList.contains("active")){
+      c.el.classList.remove("shake"); void c.el.offsetWidth; c.el.classList.add("shake");
+      return;
+    }
+    drawing = true; last = null;
+    cv.setPointerCapture(e.pointerId);
+    scratchTo(pos(e));
+  });
+  cv.addEventListener("pointermove", e => {
+    if (!drawing || c.done) return;
+    scratchTo(pos(e)); check(false);
+  });
+  const stop = () => { if (drawing){ drawing = false; last = null; if (!c.done) check(true); } };
+  cv.addEventListener("pointerup", stop);
+  cv.addEventListener("pointercancel", stop);
+
+  c.paint = paint;
+}
+
+function activate(i){
+  const c = cards[i]; if (!c) return;
+  c.el.classList.remove("locked");
+  c.el.classList.add("active");
+  loadPlayer(c);
+  c.paint();
+}
+
+function reveal(i){
+  const c = cards[i];
+  if (c.done) return;
+  c.done = true;
+  c.el.classList.remove("active");
+  c.el.classList.add("revealed");
+  if (!c.isFinal){
+    progressEl.children[i].classList.add("done");
+    activate(i + 1);
+    const next = cards[i + 1];
+    if (next) setTimeout(() => next.el.scrollIntoView({ behavior: "smooth", block: "center" }), 900);
+  } else {
+    document.body.classList.add("unmasked");
+    confetti();
+  }
+}
+
+cards.forEach((c, i) => makeScratch(c, i));
+requestAnimationFrame(() => { cards.forEach(c => c.paint()); activate(0); });
+
+let lastW = window.innerWidth;
+window.addEventListener("resize", () => {
+  if (window.innerWidth === lastW) return;   // ignorér mobilens adresselinje
+  lastW = window.innerWidth;
+  cards.forEach(c => c.paint());
+});
+
+/* ---------- konfetti ---------- */
+function confetti(){
+  const cv = $("#confetti"), ctx = cv.getContext("2d");
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const cols = ["#e8b04b", "#ff5a7a", "#7ad7ff", "#b38cff", "#f4efe6"];
+  const P = Array.from({ length: 180 }, () => ({
+    x: Math.random() * innerWidth, y: -20 - Math.random() * innerHeight * .5,
+    vx: (Math.random() - .5) * 3, vy: 2 + Math.random() * 3.5,
+    r: Math.random() * Math.PI, vr: (Math.random() - .5) * .3,
+    s: 5 + Math.random() * 6, c: cols[Math.floor(Math.random() * cols.length)]
+  }));
+  const t0 = performance.now();
+  (function tick(t){
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    P.forEach(p => {
+      p.x += p.vx; p.y += p.vy; p.vy += .03; p.r += p.vr;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r);
+      ctx.fillStyle = p.c; ctx.fillRect(-p.s/2, -p.s/4, p.s, p.s/2);
+      ctx.restore();
+    });
+    if (t - t0 < 5000) requestAnimationFrame(tick);
+    else ctx.clearRect(0, 0, innerWidth, innerHeight);
+  })(t0);
+}
+</script>
+</body>
+</html>
