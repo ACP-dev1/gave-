@@ -85,8 +85,9 @@
   .stub .no{font-family:var(--serif);font-style:italic;font-size:15px;color:var(--pine)}
   .stub .no b{font-style:normal;font-weight:600;font-size:22px;margin-left:4px;color:var(--red)}
   .stub .of{font-size:11px;letter-spacing:.2em;color:var(--muted);text-transform:uppercase}
-  .body{position:relative;padding:4px 20px 20px;min-height:150px;overflow:hidden;border-radius:0 0 6px 6px}
+  .body{position:relative;padding:6px 20px 22px;min-height:132px;display:flex;flex-direction:column;justify-content:center;overflow:hidden;border-radius:0 0 6px 6px}
   .hint{font-family:var(--serif);font-style:italic;font-size:16px;color:#4a3a30;margin:0 0 12px}
+  .hint:empty{display:none}
 
   /* vinylafspiller */
   .vplayer{display:flex;align-items:center;gap:16px}
@@ -223,10 +224,10 @@ const GAVE = {
   intro: "Skrab kortene ét ad gangen og lyt til sangene. Kan du gætte, hvad vi skal?",
 
   sange: [
-    { fil: "sang1.mp3", start: 0, slut: null, titel: "Cherish",       hint: "Lyt godt efter stemmen" },
-    { fil: "sang2.mp3", start: 0, slut: null, titel: "Ladies' Night", hint: "Den her kender du helt sikkert" },
-    { fil: "sang3.mp3", start: 0, slut: null, titel: "Jungle Boogie", hint: "Nu burde det ringe en klokke" },
-    { fil: "sang4.mp3", start: 0, slut: null, titel: "Celebration",   hint: "Sidste chance for at gætte" },
+    { fil: "sang1.mp3", start: 0, slut: null, titel: "",       hint: "" },
+    { fil: "sang2.mp3", start: 0, slut: null, titel: "", hint: "" },
+    { fil: "sang3.mp3", start: 0, slut: null, titel: "", hint: "" },
+    { fil: "sang4.mp3", start: 0, slut: null, titel: "",   hint: "" },
   ],
 
   kunstner: "Kool & The Gang",
