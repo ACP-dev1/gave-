@@ -59,7 +59,7 @@
   #meterFill{position:absolute;inset:0 auto 0 0;width:0;background:linear-gradient(90deg,#d9b25f,#f3d58e);border-radius:4px}
 
   /* ================= SIDEN ================= */
-  main{max-width:500px;margin:0 auto;padding:40px 20px 40px;opacity:0;transform:translateY(14px);transition:opacity 1s ease .2s,transform 1s ease .2s}
+  main{max-width:500px;margin:0 auto;padding:40px 20px 70px;opacity:0;transform:translateY(14px);transition:opacity 1s ease .2s,transform 1s ease .2s}
   .shown main{opacity:1;transform:none}
   header{text-align:center;margin-bottom:30px}
   .woven{width:62px;height:62px;display:block;margin:0 auto 10px;filter:drop-shadow(0 3px 4px rgba(80,20,10,.18))}
@@ -135,16 +135,6 @@
   .final .msg{font-family:var(--serif);font-size:17px;line-height:1.5;margin:18px 0 0;color:#4a3a30}
   .final.revealed{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold),0 18px 40px -16px rgba(180,138,60,.55)}
 
-  /* polaroid */
-  footer{position:relative;height:200px;margin-top:10px}
-  .polaroid{position:absolute;right:-4px;bottom:16px;width:138px;margin:0;padding:8px 8px 10px;background:#fffdf7;
-            box-shadow:0 12px 26px -10px rgba(40,20,10,.45);transform:rotate(7deg);cursor:pointer;transition:transform .4s cubic-bezier(.3,1.6,.5,1)}
-  .polaroid img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;filter:saturate(1.05) contrast(1.02)}
-  .polaroid figcaption{font-family:var(--serif);font-style:italic;font-size:14px;text-align:center;margin-top:7px;color:var(--ink)}
-  .polaroid .tape{position:absolute;top:-10px;left:50%;width:62px;height:20px;margin-left:-31px;background:rgba(214,196,160,.75);transform:rotate(-4deg);
-                  box-shadow:0 1px 2px rgba(0,0,0,.08)}
-  .polaroid.boing{transform:rotate(-5deg) scale(1.12)}
-
   #confetti{position:fixed;inset:0;pointer-events:none;z-index:30}
 </style>
 </head>
@@ -200,13 +190,6 @@
     <div class="progress" id="progress"></div>
   </header>
   <section id="cards"></section>
-  <footer>
-    <figure class="polaroid" id="polaroid">
-      <div class="tape"></div>
-      <img id="foto" alt="">
-      <figcaption id="fotoTekst"></figcaption>
-    </figure>
-  </footer>
 </main>
 <canvas id="confetti"></canvas>
 
@@ -234,9 +217,6 @@ const GAVE = {
   koncert:  "Onsdag 10. marts 2027 · kl. 20.00",
   besked:   "Vi skal til koncert sammen! ♥ Glædelig jul.",
 
-  foto:      "maja.jpg",
-  fotoTekst: "årets nisse",
-
   trykForAtAabne: true,     // false = spring startskærmen over
 };
 /* ============================================================ */
@@ -253,13 +233,6 @@ $("#title").innerHTML = "";
 $("#title").append(document.createTextNode(name));
 if (withHeart) $("#title").insertAdjacentHTML("beforeend", heartSvg("heart"));
 $("#introText").textContent = GAVE.intro;
-$("#foto").src = GAVE.foto;
-$("#foto").alt = name;
-$("#fotoTekst").textContent = GAVE.fotoTekst;
-$("#polaroid").addEventListener("click", e => {
-  const p = e.currentTarget; p.classList.add("boing");
-  setTimeout(() => p.classList.remove("boing"), 450);
-});
 
 /* ---------- flettet julehjerte ---------- */
 (function woven(){
