@@ -327,11 +327,31 @@ fin.querySelector(".msg").textContent = GAVE.besked;
 cardsEl.appendChild(fin);
 cards.push({ el: fin, isFinal: true });
 
-/* ---------- lyd ---------- */
+/* ---------- lyd (Web Audio – virker også på iPhone, når den først er låst op) ---------- */
 const ICON_PLAY  = '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg>';
 const ICON_PAUSE = '<svg viewBox="0 0 24 24"><path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z"/></svg>';
-let current = null;
 const fmt = t => { t = Math.max(0, Math.floor(t)); return Math.floor(t/60) + ":" + String(t%60).padStart(2, "0"); };
+const AC = window.AudioContext || window.webkitAudioContext;
+const actx = AC ? new AC() : null;
+let current = null;
+
+// Kaldes fra rigtige tryk (startskærm, skrab, knapper): tænder for lyden
+function unlockAudio(){
+  if (!actx) return;
+  try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch(e){}   // spil også med lydløs-knappen slået til
+  if (actx.state !== "running") actx.resume();
+  try {
+    const b = actx.createBuffer(1, 1, 22050), src = actx.createBufferSource();
+    src.buffer = b; src.connect(actx.destination); src.start(0);
+  } catch(e){}
+}
+
+function decode(ab){
+  return new Promise((res, rej) => {
+    const p = actx.decodeAudioData(ab, res, rej);
+    if (p && p.then) p.then(res, rej);
+  });
+}
 
 function buildAudio(box, s){
   box.className = "vplayer";
@@ -343,54 +363,78 @@ function buildAudio(box, s){
     </div>`;
   const btn = box.querySelector(".disc"), ic = box.querySelector(".ic"), line = box.querySelector(".line"),
         fill = box.querySelector(".fill"), knob = box.querySelector(".knob"), time = box.querySelector(".time");
-  const a = new Audio();
-  a.preload = "metadata";
-  a.src = s.fil;
-  const start = Number(s.start) || 0;
-  const endAt = () => (s.slut != null && s.slut !== "") ? Number(s.slut) : (a.duration || 0);
-  let unlocking = false;
 
-  a.addEventListener("loadedmetadata", () => { if (a.currentTime < start) a.currentTime = start; });
-  a.addEventListener("play",  () => { if (unlocking) return; box.classList.add("playing"); ic.innerHTML = ICON_PAUSE; btn.setAttribute("aria-label", "Pause"); });
-  a.addEventListener("pause", () => { box.classList.remove("playing"); ic.innerHTML = ICON_PLAY; btn.setAttribute("aria-label", "Afspil"); });
-  a.addEventListener("ended", () => { a.currentTime = start; });
-  a.addEventListener("timeupdate", () => {
-    if (unlocking) return;
-    const end = endAt();
-    if (end && a.currentTime >= end){ a.pause(); a.currentTime = start; }
-    const pct = Math.min(100, Math.max(0, (a.currentTime - start) / Math.max(end - start, .001) * 100));
+  const start = Number(s.start) || 0;
+  let buffer = null, src = null, gain = null, playing = false, offset = start, startedAt = 0, wantPlay = false;
+  const endAt = () => (s.slut != null && s.slut !== "") ? Math.min(Number(s.slut), buffer.duration) : buffer.duration;
+  const pos = () => playing ? offset + (actx.currentTime - startedAt) : offset;
+
+  const api = { play, pause, toggle: () => playing ? pause() : play(), get playing(){ return playing; } };
+
+  function ui(){
+    box.classList.toggle("playing", playing);
+    ic.innerHTML = playing ? ICON_PAUSE : ICON_PLAY;
+    btn.setAttribute("aria-label", playing ? "Pause" : "Afspil");
+    if (!buffer) return;
+    const end = endAt(), p = Math.min(pos(), end);
+    const pct = Math.max(0, Math.min(100, (p - start) / Math.max(end - start, .001) * 100));
     fill.style.width = pct + "%"; knob.style.left = pct + "%";
-    time.textContent = fmt(a.currentTime - start);
-  });
-  a.addEventListener("error", () => {
-    box.className = "vplayer err";
-    box.textContent = `Kunne ikke finde lydfilen "${s.fil}" – ligger den i samme mappe som index.html?`;
-  });
+    time.textContent = fmt(p - start);
+  }
+  function tick(){ ui(); if (playing) requestAnimationFrame(tick); }
 
   function play(){
-    unlocking = false; a.muted = false;
-    if (current && current !== a) current.pause();
+    if (!actx) return;
+    if (current && current !== api) current.pause();
+    current = api;
+    if (actx.state !== "running") actx.resume();
+    if (!buffer){ wantPlay = true; box.classList.add("playing"); return; }
+    if (playing) return;
     const end = endAt();
-    if (a.currentTime < start || (end && a.currentTime >= end)) a.currentTime = start;
-    current = a;
-    return a.play();
+    if (offset >= end - .05 || offset < start) offset = start;
+    gain = actx.createGain();
+    gain.gain.setValueAtTime(0, actx.currentTime);
+    gain.gain.linearRampToValueAtTime(1, actx.currentTime + .25);
+    gain.connect(actx.destination);
+    src = actx.createBufferSource();
+    src.buffer = buffer; src.connect(gain);
+    const me = src;
+    src.onended = () => { if (src === me && playing){ playing = false; offset = start; src = null; ui(); } };
+    src.start(0, offset, end - offset);
+    startedAt = actx.currentTime;
+    playing = true;
+    tick();
   }
-  // Kaldes under trykkene på startskærmen, så iPhone tillader lyd senere
-  let unlocked = false;
-  function unlock(){
-    if (unlocked || current === a) return;
-    unlocked = true; unlocking = true; a.muted = true;
-    const p = a.play();
-    const done = () => { if (unlocking){ a.pause(); a.currentTime = start; a.muted = false; unlocking = false; } };
-    if (p && p.then) p.then(done).catch(() => { unlocked = false; unlocking = false; a.muted = false; });
-    else done();
+  function pause(){
+    wantPlay = false;
+    if (!playing){ ui(); return; }
+    offset = pos(); playing = false;
+    const old = src; src = null;
+    try { old.onended = null; old.stop(); } catch(e){}
+    ui();
   }
-  btn.addEventListener("click", () => { if (a.paused) play(); else a.pause(); });
+
+  btn.addEventListener("click", () => { unlockAudio(); api.toggle(); });
   line.addEventListener("click", e => {
-    const r = line.getBoundingClientRect(), end = endAt(); if (!end) return;
-    a.currentTime = start + Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * (end - start);
+    unlockAudio();
+    if (!buffer) return;
+    const r = line.getBoundingClientRect(), end = endAt();
+    const t = start + Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * (end - start);
+    const was = playing; if (was) pause();
+    offset = t; ui(); if (was) play();
   });
-  return { play, unlock };
+
+  if (actx){
+    fetch(s.fil)
+      .then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      .then(decode)
+      .then(b => { buffer = b; ui(); if (wantPlay && current === api){ wantPlay = false; play(); } })
+      .catch(() => {
+        box.className = "vplayer err";
+        box.textContent = `Kunne ikke indlæse lydfilen "${s.fil}" – ligger den i samme mappe som index.html?`;
+      });
+  }
+  return api;
 }
 
 function loadPlayer(c){
@@ -407,15 +451,6 @@ function loadPlayer(c){
   box.appendChild(f);
 }
 cards.forEach(loadPlayer);
-const unlockAll = () => cards.forEach(c => c.player && c.player.unlock());
-
-function autoStart(c){
-  if (c.isFinal || !c.player || c.autoStarted) return;
-  c.autoStarted = true;
-  const p = c.player.play();
-  if (p && p.catch) p.catch(() => { c.autoStarted = false; });
-}
-
 /* ---------- skrabelag (indpakningspapir) ---------- */
 function rng(seed){ return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
 
@@ -506,14 +541,14 @@ function makeScratch(c, idx){
     }
     drawing = true; last = null;
     cv.setPointerCapture(e.pointerId);
-    autoStart(c);
+    unlockAudio();
     scratchTo(pos(e));
   });
   cv.addEventListener("pointermove", e => { if (drawing && !c.done){ scratchTo(pos(e)); check(false); } });
-  const stop = () => { if (drawing){ drawing = false; last = null; autoStart(c); if (!c.done) check(true); } };
+  const stop = () => { if (drawing){ drawing = false; last = null; unlockAudio(); if (!c.done) check(true); } };
   cv.addEventListener("pointerup", stop);
   cv.addEventListener("pointercancel", stop);
-  cv.addEventListener("touchend", () => { if (c.el.classList.contains("active") || c.done) autoStart(c); }, { passive: true });
+  cv.addEventListener("touchend", unlockAudio, { passive: true });
   c.paint = paint;
 }
 
@@ -551,6 +586,7 @@ function reveal(i){
   c.el.classList.remove("active");
   c.el.classList.add("revealed");
   if (!c.isFinal){
+    if (c.player) c.player.play();          // starter sangen – og stopper den forrige
     progressEl.children[i].classList.add("done");
     activate(i + 1);
     const next = cards[i + 1];
@@ -594,8 +630,9 @@ window.addEventListener("resize", () => { if (window.innerWidth === lastW) retur
     if (fill >= 1) open();
   }
   introEl.addEventListener("pointerdown", tap);
-  introEl.addEventListener("click", unlockAll);
-  document.addEventListener("keydown", e => { if (!opened && (e.code === "Space" || e.key === "Enter")){ e.preventDefault(); tap(); unlockAll(); } });
+  introEl.addEventListener("click", unlockAudio);
+  introEl.addEventListener("touchend", unlockAudio, { passive: true });
+  document.addEventListener("keydown", e => { if (!opened && (e.code === "Space" || e.key === "Enter")){ e.preventDefault(); tap(); unlockAudio(); } });
 
   function loop(t){
     const dt = Math.min(.05, (t - last) / 1000); last = t;
@@ -617,7 +654,7 @@ window.addEventListener("resize", () => { if (window.innerWidth === lastW) retur
   let openedAt = 0;
   function open(){
     opened = true; openedAt = performance.now();
-    unlockAll();
+    unlockAudio();
     text.textContent = "Glædelig jul!";
     giftwrap.classList.add("open");
     const r = giftwrap.getBoundingClientRect();
